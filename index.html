@@ -206,17 +206,6 @@
   .tabs-mini button.cur { box-shadow: 0 0 0 4px var(--accent); transform: scale(1.1); }
   .tabs-mini button .star { position: absolute; bottom: -10px; right: -8px; font-size: 20px; }
 
-  .builder { margin-top: 18px; padding-top: 16px; border-top: 3px dotted #eadccc; }
-  .answer-line {
-    min-height: 64px; border-radius: 18px; background: #fff8ec; border: 3px dashed #eadccc;
-    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 8px;
-    max-width: 640px; margin: 10px auto;
-  }
-  .word {
-    font-size: 24px; padding: 8px 16px; border-radius: 14px; background: #fff; cursor: pointer;
-    border: 3px solid #d6c6b5; box-shadow: 0 3px 0 #d6c6b5; font-family: inherit; color: var(--ink);
-  }
-  .word.used { visibility: hidden; }
   .heard { font-size: 18px; color: var(--soft); min-height: 26px; margin-top: 6px; }
 
   .stars-total { font-size: 22px; text-align: center; margin-bottom: 10px; }
@@ -320,17 +309,6 @@
         </div>
         <div class="heard" id="heard"></div>
 
-        <div class="builder">
-          <div style="font-size:20px;">🧩 단어를 순서대로 눌러서 대답을 만들어 보세요!</div>
-          <div class="answer-line en" id="built"></div>
-          <div class="row en" id="wordBank" style="margin-top:6px;"></div>
-          <div class="row">
-            <button class="btn gray small" onclick="resetBuilder()">↩ 다시 하기</button>
-            <button class="btn green" onclick="checkBuilder()">✅ 확인!</button>
-          </div>
-          <div class="feedback" id="bFeedback"></div>
-        </div>
-
         <div class="row" style="margin-top:20px;">
           <button class="btn gray" onclick="moveTalk(-1)">◀ 이전 색</button>
           <button class="btn" onclick="moveTalk(1)">다음 색 ▶</button>
@@ -385,7 +363,7 @@ const store = {
 };
 let learned = new Set(store.get("learned", []));
 let picks = store.get("picks", []);          // 고른 색 index 배열
-let stars = store.get("stars", {});          // { colorIndex: {say:true, build:true} }
+let stars = store.get("stars", {});          // { colorIndex: {say:true} }
 let talkIdx = 0;
 
 /* ================= 도우미 ================= */
@@ -526,7 +504,6 @@ function startTalk() { clearTimeout(autoGo); talkIdx = 0; go("talk"); setTimeout
 
 /* ================= 4. Do you like ~? 말하기 ================= */
 let answerShown = false;
-let built = [];
 function renderTalk() {
   const has = picks.length > 0;
   document.getElementById("talkEmpty").style.display = has ? "none" : "block";
@@ -546,7 +523,7 @@ function renderTalk() {
     b.title = col.en;
     b.textContent = col.emoji;
     const st = stars[ci] || {};
-    const cnt = (st.say ? 1 : 0) + (st.build ? 1 : 0);
+    const cnt = st.say ? 1 : 0;
     if (cnt) b.innerHTML += `<span class="star">${"⭐".repeat(cnt)}</span>`;
     b.onclick = () => { talkIdx = k; renderTalk(); };
     tabs.appendChild(b);
@@ -559,7 +536,6 @@ function renderTalk() {
   answerShown = false;
   updateAnswer();
   document.getElementById("heard").textContent = "";
-  resetBuilder();
   updateStarTotal();
 }
 function updateAnswer() {
@@ -575,52 +551,6 @@ function speakQuestion() { speak(`Do you like ${COLORS[picks[talkIdx]].en}?`); }
 function speakAnswer() { speak(`Yes, I do. I like ${COLORS[picks[talkIdx]].en}.`); }
 function moveTalk(d) { talkIdx = (talkIdx + d + picks.length) % picks.length; renderTalk(); setTimeout(speakQuestion, 300); }
 
-/* --- 단어 순서 맞추기 --- */
-function targetWords(c) { return ["Yes,", "I", "do.", "I", "like", c.en + "."]; }
-function resetBuilder() {
-  const c = COLORS[picks[talkIdx]];
-  built = [];
-  const words = shuffle(targetWords(c).map((w, i) => ({ w, id: i })));
-  const bank = document.getElementById("wordBank");
-  bank.innerHTML = "";
-  words.forEach(o => {
-    const b = document.createElement("button");
-    b.className = "word"; b.textContent = o.w; b.dataset.id = o.id;
-    if (o.w.startsWith(c.en)) { b.style.background = c.hex; b.style.color = textColor(c.hex); }
-    b.onclick = () => { built.push(o); b.classList.add("used"); renderBuilt(); speak(o.w.replace(/[.,]/g, "")); };
-    bank.appendChild(b);
-  });
-  document.getElementById("bFeedback").textContent = "";
-  renderBuilt();
-}
-function renderBuilt() {
-  const line = document.getElementById("built");
-  if (!built.length) { line.innerHTML = `<span style="color:#b8aca2;font-size:18px">여기에 단어가 들어가요</span>`; return; }
-  line.innerHTML = "";
-  built.forEach((o, k) => {
-    const b = document.createElement("button");
-    b.className = "word"; b.textContent = o.w;
-    b.onclick = () => { // 누르면 빼기
-      built.splice(k, 1);
-      document.querySelector(`#wordBank .word[data-id="${o.id}"]`).classList.remove("used");
-      renderBuilt();
-    };
-    line.appendChild(b);
-  });
-}
-function checkBuilder() {
-  const c = COLORS[picks[talkIdx]];
-  const fb = document.getElementById("bFeedback");
-  const target = targetWords(c);
-  if (built.length < target.length) { fb.textContent = "🧩 단어를 모두 넣어 주세요!"; return; }
-  if (built.map(o => o.w).join(" ") === target.join(" ")) {
-    fb.innerHTML = `🎉 <span class="en">Perfect!</span> 정답이에요! ⭐`;
-    speak(`Yes, I do. I like ${c.en}.`);
-    giveStar("build");
-  } else {
-    fb.textContent = "🤔 순서가 조금 달라요. 다시 해 봐요!";
-  }
-}
 
 /* --- 말하기 (음성 인식) --- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -676,17 +606,17 @@ function giveStar(kind) {
   // 탭 별만 갱신
   const st = stars[ci];
   const btn = document.querySelectorAll("#talkTabs button")[talkIdx];
-  const cnt = (st.say ? 1 : 0) + (st.build ? 1 : 0);
+  const cnt = st.say ? 1 : 0;
   btn.querySelector(".star")?.remove();
   btn.innerHTML += `<span class="star">${"⭐".repeat(cnt)}</span>`;
   updateStarTotal();
-  if (first && picks.length && picks.every(p => stars[p] && stars[p].say && stars[p].build)) {
+  if (first && picks.length && picks.every(p => stars[p] && stars[p].say)) {
     setTimeout(() => celebrate(`좋아하는 색 ${picks.length}가지를 모두 말할 수 있어요!`), 700);
   }
 }
 function updateStarTotal() {
-  const n = picks.reduce((s, p) => s + (stars[p]?.say ? 1 : 0) + (stars[p]?.build ? 1 : 0), 0);
-  document.getElementById("starTotal").textContent = `${"⭐".repeat(n) || "아직 없어요"} (${n} / ${picks.length * 2})`;
+  const n = picks.reduce((s, p) => s + (stars[p]?.say ? 1 : 0), 0);
+  document.getElementById("starTotal").textContent = `${"⭐".repeat(n) || "아직 없어요"} (${n} / ${picks.length})`;
 }
 
 /* ================= 축하 효과 ================= */
