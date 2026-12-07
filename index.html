@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>What color is it? 🌈 색깔 영어 놀이</title>
+<title>What color is it? 색깔 영어 놀이</title>
 <style>
   :root {
     --bg: #fff8ec;
@@ -667,14 +667,16 @@ function checkBuilder() {
 
 /* --- 말하기 (음성 인식) --- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) {
+function selfCheckMode() { // 음성 인식을 쓸 수 없을 때: 소리 내어 말한 뒤 스스로 확인
   const mb = document.getElementById("micBtn");
-  mb.textContent = "🗣️ 소리 내어 따라 했어요!";
-  mb.onclick = () => { // 인식이 안 되는 브라우저에서는 스스로 확인
+  mb.textContent = "🗣️ 소리 내어 말했어요!";
+  mb.onclick = () => {
     document.getElementById("heard").textContent = "👏 큰 소리로 잘 말했어요!";
     giveStar("say");
   };
 }
+let srBlocked = !SR;
+if (srBlocked) selfCheckMode();
 let listening = false;
 function listen() {
   if (!SR || listening) return;
@@ -694,9 +696,15 @@ function listen() {
     else heard.innerHTML += ` → 🙂 한 번 더! <span class="en">I like ${c.en}.</span>`;
   };
   rec.onerror = ev => {
-    heard.textContent = ev.error === "not-allowed" ? "🎤 마이크 사용을 허락해 주세요!" : "🙂 잘 안 들렸어요. 다시 해 볼까요?";
+    if (/not-allowed|service-not-allowed|audio-capture/.test(ev.error)) {
+      srBlocked = true;
+      heard.textContent = "🎤 마이크를 쓸 수 없어요. 큰 소리로 말하고 아래 버튼을 눌러요!";
+    } else heard.textContent = "🙂 잘 안 들렸어요. 다시 해 볼까요?";
   };
-  rec.onend = () => { listening = false; mb.disabled = false; mb.textContent = "🎤 대답 말해 보기"; };
+  rec.onend = () => {
+    listening = false; mb.disabled = false; mb.textContent = "🎤 대답 말해 보기";
+    if (srBlocked) selfCheckMode();
+  };
   try { rec.start(); } catch { rec.onend(); }
 }
 
